@@ -86,7 +86,7 @@ public final class A366Module implements IXposedHookLoadPackage {
         step("ui_injector", () -> UiInjector.install());
         step("okhttp_context", () -> OkHttpRecorder.setContext(context));
         // WebViewProxy must be installed before ProxyHelper: ProxyHelper.apply() forwards the
-        // state to WebViewProxy, which needs its WebView hooks and class loader in place.
+        // state to WebViewProxy, which needs its application context and process name in place.
         step("webview_proxy", () -> WebViewProxy.install(context, classLoader));
         step("proxy_selector", () -> ProxyHelper.install(context, classLoader));
         step("okhttp_proxy", () -> OkHttpRecorder.install(classLoader));

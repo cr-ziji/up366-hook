@@ -35,8 +35,8 @@ import java.util.WeakHashMap;
  * Network-debug panel injected as sibling Views on the target Activity's DecorView.
  *
  * <p>Exposes: applying a global HTTP proxy inside the target process, optionally trusting all
- * certificates for OkHttp (packet capture), and enabling WebView remote debugging. A small optional
- * file-log switch and diagnostics text are kept for troubleshooting.
+ * certificates for OkHttp (packet capture), and enabling WebView remote debugging. File logging is
+ * an optional extra.
  */
 final class InjectedUi {
     private static final Map<Activity, Root> ATTACHED =
@@ -200,10 +200,8 @@ final class InjectedUi {
         final LinearLayout panel;
         FrameLayout body;
 
-        TextView status;
         TextView logStatus;
         TextView webviewStatus;
-        TextView webviewProxyStatus;
 
         CheckBox proxyEnabled;
         EditText proxyHost;
@@ -364,13 +362,8 @@ final class InjectedUi {
             header.setGravity(Gravity.CENTER_VERTICAL);
             header.setPadding(dp(context, 12), dp(context, 8), dp(context, 8), dp(context, 8));
 
-            LinearLayout titles = new LinearLayout(context);
-            titles.setOrientation(LinearLayout.VERTICAL);
             TextView title = text(context, 14, palette.primaryText, "UP366 网络调试");
-            status = text(context, 11, palette.secondaryText, "正在查询…");
-            titles.addView(title);
-            titles.addView(status);
-            header.addView(titles, new LinearLayout.LayoutParams(
+            header.addView(title, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             Button refresh = smallButton(context, "刷新");
@@ -410,9 +403,6 @@ final class InjectedUi {
             Button applyProxy = smallButton(context, "应用代理");
             applyProxy.setOnClickListener(view -> applyProxySettings());
             content.addView(applyProxy, fullWidth(context));
-
-            webviewProxyStatus = text(context, 11, palette.secondaryText, "");
-            content.addView(webviewProxyStatus);
 
             content.addView(caption(context, "HTTPS 抓包"));
             trustAll = checkBox(context, "信任全部证书（跳过校验，仅用于抓包测试）",
@@ -544,7 +534,6 @@ final class InjectedUi {
                                     : "代理应用失败，请查看日志")
                             : "代理已关闭（新请求立即直连）",
                     Toast.LENGTH_SHORT).show();
-            updateWebviewProxyStatusLater();
         }
 
         // ------------------------------------------------------------------ webview
@@ -582,7 +571,6 @@ final class InjectedUi {
         // ------------------------------------------------------------------ refresh
 
         void refresh() {
-            status.setText("Hook 就绪，processRole=" + LogSink.processRole());
             if (proxyHost.getText() == null || proxyHost.getText().length() == 0) {
                 proxyHost.setText(Config.proxyHost(activity));
             }
@@ -591,20 +579,7 @@ final class InjectedUi {
                 if (port > 0) proxyPort.setText(Integer.toString(port));
             }
             updateWebviewStatus();
-            updateWebviewProxyStatus();
             updateLogStatus();
-        }
-
-        private void updateWebviewProxyStatus() {
-            if (webviewProxyStatus == null) return;
-            webviewProxyStatus.setText("WebView 代理：" + WebViewProxy.statusText());
-        }
-
-        /** The WebView push is posted to the main thread, so refresh again after it had a chance. */
-        private void updateWebviewProxyStatusLater() {
-            updateWebviewProxyStatus();
-            if (webviewProxyStatus == null) return;
-            webviewProxyStatus.postDelayed(this::updateWebviewProxyStatus, 2_500L);
         }
 
         // ------------------------------------------------------------------ widgets

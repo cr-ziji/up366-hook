@@ -44,10 +44,6 @@ final class LogSink {
         processRole = role == null || role.length() == 0 ? "unknown" : role;
     }
 
-    static String processRole() {
-        return processRole;
-    }
-
     static void event(String event, String... fields) {
         String line = build(event, fields);
         String traceId = null;

@@ -71,6 +71,13 @@ final class WebViewProxy {
         }
     };
 
+    /** The proxy API wants a completion callback; the module does not need one. */
+    private static final Runnable NO_OP = new Runnable() {
+        @Override
+        public void run() {
+        }
+    };
+
     private static final int MAX_RESUME_PUSHES = 3;
     private static final int MAX_TRANSIENT_RETRIES = 4;
 
@@ -85,7 +92,6 @@ final class WebViewProxy {
     private static volatile int desiredPort;
 
     private static volatile boolean applied;
-    private static volatile boolean appliedEnabled;
     private static volatile String appliedHost = "";
     private static volatile int appliedPort;
 
@@ -93,8 +99,6 @@ final class WebViewProxy {
     private static volatile Route route;
     private static volatile boolean routeUnavailable;
     private static volatile boolean legacyHooked;
-    private static volatile boolean unsupportedLogged;
-    private static volatile String lastError;
 
     private static int resumePushes;
     private static int transientRetries;
@@ -115,14 +119,12 @@ final class WebViewProxy {
             // execute module code. The proxy route is resolved lazily on the first push, and the
             // deprecated android.net.Proxy hooks are only installed if no route exists at all.
             registerUpdateReceiver(context);
-            LogSink.event("webview_proxy_hook", "hook", "proxy_controller",
-                    "process", mainProcess ? "main" : "secondary");
         }
     }
 
     /**
      * Stores the desired state and schedules a push on the UI thread. Returns {@code false} only
-     * for an unusable proxy address; the WebView result is reported by {@link #statusText()}.
+     * when the WebView proxy cannot be applied (unusable address or no usable API).
      */
     static boolean apply(boolean enabled, String host, int port) {
         desiredEnabled = enabled;
@@ -153,20 +155,6 @@ final class WebViewProxy {
         resumePushes++;
         forceNext = true;
         schedulePush(0L);
-    }
-
-    /** Human-readable state for the injected panel. Never starts Chromium on its own. */
-    static String statusText() {
-        if (!installed) return "未初始化";
-        if (!mainProcess) return "非主进程，不适用";
-        if (routeUnavailable) return "不可用：系统 WebView 未提供代理接口";
-        if (!desiredEnabled) return "未启用";
-        if (applied) {
-            String via = route == null ? "" : "，" + route.name();
-            return "已下发 " + appliedHost + ":" + appliedPort + via;
-        }
-        if (lastError != null) return "应用失败：" + lastError;
-        return pushScheduled ? "正在应用…" : "待应用";
     }
 
     /**
@@ -216,7 +204,6 @@ final class WebViewProxy {
                     ctx.registerReceiver(receiver, filter);
                 }
                 updateReceiver = receiver;
-                LogSink.event("webview_proxy_receiver", "status", "registered");
             } catch (Throwable error) {
                 LogSink.error("webview_proxy_receiver", error);
             }
@@ -301,13 +288,9 @@ final class WebViewProxy {
             try {
                 active.clear();
                 applied = false;
-                appliedEnabled = false;
                 appliedHost = "";
                 appliedPort = 0;
-                lastError = null;
-                LogSink.event("webview_proxy_cleared", "path", active.name());
             } catch (Throwable error) {
-                lastError = describe(error);
                 LogSink.error("webview_proxy_clear", error);
             }
             return;
@@ -315,18 +298,14 @@ final class WebViewProxy {
 
         boolean forced = forceNext;
         forceNext = false;
-        if (!forced && applied && appliedEnabled && appliedPort == port && appliedHost.equals(host)) {
+        if (!forced && applied && appliedPort == port && appliedHost.equals(host)) {
             return;
         }
         Route active = route;
         if (active == null) {
             active = ensureRoute();
             if (active == null) {
-                if (routeUnavailable) {
-                    logUnsupported();
-                } else {
-                    retryLater("route");
-                }
+                if (!routeUnavailable) retryLater();
                 return;
             }
         }
@@ -334,31 +313,19 @@ final class WebViewProxy {
         try {
             active.set(host, port);
             applied = true;
-            appliedEnabled = true;
             appliedHost = host;
             appliedPort = port;
-            lastError = null;
             transientRetries = 0;
-            LogSink.event("webview_proxy_requested", "path", active.name(),
-                    "host", host, "port", Integer.toString(port),
-                    "rules", proxyUrl(host, port), "forced", forced ? "true" : "false");
         } catch (Throwable error) {
-            lastError = describe(error);
             LogSink.error("webview_proxy_set", error);
-            retryLater("set");
+            retryLater();
         }
     }
 
     /** Bounded retry for a transient failure; never floods the main thread. */
-    private static void retryLater(String reason) {
-        if (transientRetries >= MAX_TRANSIENT_RETRIES) {
-            LogSink.event("webview_proxy_retry", "status", "gave_up",
-                    "reason", reason, "attempts", Integer.toString(transientRetries));
-            return;
-        }
+    private static void retryLater() {
+        if (transientRetries >= MAX_TRANSIENT_RETRIES) return;
         transientRetries++;
-        LogSink.event("webview_proxy_retry", "status", "scheduled",
-                "reason", reason, "attempt", Integer.toString(transientRetries));
         schedulePush(3_000L);
     }
 
@@ -381,30 +348,20 @@ final class WebViewProxy {
                 Route androidX = createAndroidxRoute();
                 if (androidX != null) {
                     route = androidX;
-                    LogSink.event("webview_proxy_glue", "status", "ok", "path", androidX.name(),
-                            "provider", providerVersion());
                     return route;
                 }
             } catch (Throwable error) {
                 permanent = isPermanent(error);
-                LogSink.event("webview_proxy_glue", "status", "androidx_failed",
-                        "path", "androidx", "error_type", error.getClass().getName(),
-                        "detail", describe(error));
             }
 
             try {
                 Route glue = createGlueRoute();
                 if (glue != null) {
                     route = glue;
-                    LogSink.event("webview_proxy_glue", "status", "ok", "path", glue.name(),
-                            "provider", providerVersion());
                     return route;
                 }
             } catch (Throwable error) {
                 permanent = permanent && isPermanent(error);
-                LogSink.event("webview_proxy_glue", "status", "glue_failed",
-                        "path", "support_lib_glue", "error_type", error.getClass().getName(),
-                        "detail", describe(error));
             }
 
             if (permanent) {
@@ -447,21 +404,19 @@ final class WebViewProxy {
         final Method clear = controllerClass.getMethod("clearProxyOverride",
                 Executor.class, Runnable.class);
 
-        return new Route("androidx") {
+        return new Route() {
             @Override
             void set(String host, int port) throws Throwable {
                 Object builder = builderCtor.newInstance();
                 addProxyRule.invoke(builder, proxyUrl(host, port));
                 for (String bypass : BYPASS) addBypassRule.invoke(builder, bypass);
                 Object config = build.invoke(builder);
-                set.invoke(controller, config, MAIN_EXECUTOR,
-                        callback("webview_proxy_applied", host, port, "androidx"));
+                set.invoke(controller, config, MAIN_EXECUTOR, NO_OP);
             }
 
             @Override
             void clear() throws Throwable {
-                clear.invoke(controller, MAIN_EXECUTOR,
-                        callback("webview_proxy_cleared", "", 0, "androidx"));
+                clear.invoke(controller, MAIN_EXECUTOR, NO_OP);
             }
         };
     }
@@ -496,17 +451,16 @@ final class WebViewProxy {
                 Executor.class);
         final InvocationHandler handler = (InvocationHandler) controller;
 
-        return new Route("glue") {
+        return new Route() {
             @Override
             void set(String host, int port) throws Throwable {
                 set.invoke(handler, new String[][]{{null, proxyUrl(host, port)}}, BYPASS,
-                        callback("webview_proxy_applied", host, port, "glue"), MAIN_EXECUTOR);
+                        NO_OP, MAIN_EXECUTOR);
             }
 
             @Override
             void clear() throws Throwable {
-                clear.invoke(handler, callback("webview_proxy_cleared", "", 0, "glue"),
-                        MAIN_EXECUTOR);
+                clear.invoke(handler, NO_OP, MAIN_EXECUTOR);
             }
         };
     }
@@ -515,16 +469,6 @@ final class WebViewProxy {
 
     /** One resolved transport to the WebView proxy API. */
     private abstract static class Route {
-        private final String name;
-
-        Route(String name) {
-            this.name = name;
-        }
-
-        final String name() {
-            return name;
-        }
-
         abstract void set(String host, int port) throws Throwable;
 
         abstract void clear() throws Throwable;
@@ -544,19 +488,7 @@ final class WebViewProxy {
             // proxy is being pushed.
             return WebView.getWebViewClassLoader();
         } catch (Throwable error) {
-            LogSink.event("webview_proxy_loader", "status", "failed",
-                    "error_type", error.getClass().getName(),
-                    "detail", String.valueOf(error.getMessage()));
             return null;
-        }
-    }
-
-    private static String providerVersion() {
-        try {
-            android.content.pm.PackageInfo info = WebView.getCurrentWebViewPackage();
-            return info == null ? "unknown" : (info.packageName + "/" + info.versionName);
-        } catch (Throwable error) {
-            return "unknown";
         }
     }
 
@@ -569,30 +501,6 @@ final class WebViewProxy {
             return value;
         }
         return "http://" + value + ":" + port;
-    }
-
-    private static Runnable callback(final String event, final String host, final int port,
-            final String path) {
-        return new Runnable() {
-            @Override
-            public void run() {
-                LogSink.event(event, "path", path, "host", host, "port", Integer.toString(port),
-                        "status", "callback");
-            }
-        };
-    }
-
-    private static String describe(Throwable error) {
-        Throwable cause = error.getCause() != null ? error.getCause() : error;
-        String message = cause.getMessage();
-        return cause.getClass().getSimpleName() + (message == null ? "" : (": " + message));
-    }
-
-    private static void logUnsupported() {
-        if (unsupportedLogged) return;
-        unsupportedLogged = true;
-        LogSink.event("webview_proxy_unsupported", "status", "no_path",
-                "detail", "neither androidx.webkit nor support-lib glue");
     }
 
     // ------------------------------------------------------------------ legacy WebView
@@ -627,7 +535,6 @@ final class WebViewProxy {
                     param.setResult(ProxyInfo.buildDirectProxy(desiredHost, desiredPort));
                 }
             });
-            LogSink.event("webview_proxy_hook", "hook", "android.net.Proxy.getProxy");
         } catch (Throwable ignored) {
             // Method not present on this platform.
         }
@@ -646,7 +553,6 @@ final class WebViewProxy {
                     }
                 }
             });
-            LogSink.event("webview_proxy_hook", "hook", "android.net.Proxy." + name);
         } catch (Throwable ignored) {
             // Method not present on this platform.
         }

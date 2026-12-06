@@ -191,8 +191,8 @@ final class Config {
     }
 
     static boolean defaultValue(String key) {
-        // Large resource packages over a slow link should wait instead of timing out by default.
-        return NO_NETWORK_TIMEOUT.equals(key);
+        // Every switch starts off; only an explicit panel choice turns one on.
+        return false;
     }
 
     static boolean isKnownKey(String key) {
