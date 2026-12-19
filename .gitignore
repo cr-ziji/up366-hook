@@ -26,3 +26,9 @@ data/report-api*.txt
 # Local archives / backups
 *.7z
 *.zip
+
+# iOS patching artifacts (decrypted IPAs + signing identities are local-only)
+*.ipa
+*.mobileprovision
+
+.workbuddy
