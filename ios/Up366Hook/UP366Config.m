@@ -20,8 +20,9 @@ NSString *const UP366KeyFloatY = @"p0_float_y";
 }
 
 + (BOOL)defaultValueForKey:(NSString *)key {
-    // Large resource packages over a slow link should wait instead of timing out by default.
-    return [key isEqualToString:UP366KeyNoNetworkTimeout];
+    // Every switch starts off; only an explicit panel choice turns one on.
+    (void)key;
+    return NO;
 }
 
 + (BOOL)enabledForKey:(NSString *)key {

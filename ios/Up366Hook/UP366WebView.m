@@ -188,18 +188,6 @@ static void UP366ApplyDebugToWebView(WKWebView *webView) {
     if (UP366WebViewProxySupported()) UP366ApplyProxyEverywhere();
 }
 
-+ (NSString *)proxyStatusText {
-    if (!UP366WebViewProxySupported()) return @"不可用：WebView 代理需要 iOS 17 或更高版本";
-    UP366PrepareWebViewState();
-    [gLock lock];
-    BOOL enabled = gProxyEnabled;
-    NSString *host = gHost;
-    NSInteger port = gPort;
-    [gLock unlock];
-    if (!enabled) return @"未启用";
-    return [NSString stringWithFormat:@"已下发 %@:%ld（WKWebsiteDataStore）", host, (long)port];
-}
-
 + (NSString *)debugStatusText {
     UP366PrepareWebViewState();
     [gLock lock];

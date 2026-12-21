@@ -46,7 +46,10 @@ command -v xcrun >/dev/null 2>&1 || die "xcrun not found (install Xcode)"
 # ------------------------------------------------------------------ resolve device
 if [[ -z "$DEVICE" ]]; then
     DEVICE="$(xcrun devicectl list devices 2>/dev/null \
-        | awk '/connected/ && /physical/ {print $3; exit}')"
+        | grep -E 'physical' \
+        | grep -viE 'shutdown|unavailable|disconnected' \
+        | grep -oE '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}' \
+        | head -n1)"
     [[ -n "$DEVICE" ]] || die "no connected physical device; connect the iPad first"
 fi
 info "device: $DEVICE"

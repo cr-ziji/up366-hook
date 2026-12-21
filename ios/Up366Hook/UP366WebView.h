@@ -20,7 +20,6 @@
 /// Re-applies the current debug/trust state to every web view created so far.
 + (void)refreshAll;
 
-+ (NSString *)proxyStatusText;
 + (NSString *)debugStatusText;
 
 /// Instructions for connecting Safari's Web Inspector to this app.

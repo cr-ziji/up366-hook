@@ -9,7 +9,6 @@
 #import "UP366Trust.h"
 #import "UP366WebView.h"
 #import <UIKit/UIKit.h>
-#import <unistd.h>
 
 @class UP366PanelController;
 @class UP366Window;
@@ -39,8 +38,6 @@ static UP366PanelController *gController;
 
 @property (nonatomic, strong) UIView *floatingButton;
 @property (nonatomic, strong) UIView *panel;
-@property (nonatomic, strong) UILabel *statusLabel;
-@property (nonatomic, strong) UILabel *webviewProxyLabel;
 @property (nonatomic, strong) UILabel *webviewStatusLabel;
 @property (nonatomic, strong) UILabel *logStatusLabel;
 @property (nonatomic, strong) UIView *toastView;
@@ -235,13 +232,6 @@ static UP366PanelController *gController;
     title.textColor = [UIColor labelColor];
     [titles addArrangedSubview:title];
 
-    self.statusLabel = [UILabel new];
-    self.statusLabel.text = @"正在查询…";
-    self.statusLabel.font = [UIFont systemFontOfSize:11.0];
-    self.statusLabel.textColor = [UIColor secondaryLabelColor];
-    self.statusLabel.numberOfLines = 0;
-    [titles addArrangedSubview:self.statusLabel];
-
     UIButton *refresh = [self smallButtonWithTitle:@"刷新"
                                            action:@selector(refreshTapped:)];
     UIButton *collapse = [self smallButtonWithTitle:@"收起"
@@ -358,9 +348,6 @@ static UP366PanelController *gController;
     UIButton *applyProxy = [self smallButtonWithTitle:@"应用代理"
                                                action:@selector(applyProxyTapped:)];
     [content addArrangedSubview:applyProxy];
-
-    self.webviewProxyLabel = [self detailLabel:@""];
-    [content addArrangedSubview:self.webviewProxyLabel];
 
     // ---------------------------------------------------------------- trust
     [content addArrangedSubview:[self captionView:@"HTTPS 抓包"]];
@@ -653,8 +640,6 @@ static UP366PanelController *gController;
         });
         return;
     }
-    self.statusLabel.text = [NSString stringWithFormat:@"Hook 就绪 · pid=%d · iOS %@",
-                             getpid(), [UIDevice currentDevice].systemVersion];
 
     if (self.hostField.text.length == 0) self.hostField.text = [UP366Config proxyHost];
     if (self.portField.text.length == 0) {
@@ -668,8 +653,6 @@ static UP366PanelController *gController;
     self.webviewSwitch.on = [UP366Config webviewDebugEnabled];
     self.logSwitch.on = [UP366Config logFile];
 
-    self.webviewProxyLabel.text =
-        [NSString stringWithFormat:@"WebView 代理：%@", [UP366WebView proxyStatusText]];
     self.webviewStatusLabel.text = [UP366WebView debugStatusText];
 
     BOOL logEnabled = [UP366Config logFile];
